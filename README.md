@@ -11,6 +11,7 @@ Run **Qwen3-TTS** text-to-speech AI locally on your MacBook with Apple Silicon (
 - **Voice Cloning** - Clone any voice from a 5-second audio sample
 - **Voice Design** - Create new voices by describing them ("deep narrator", "excited child")
 - **Custom Voices** - 9 built-in voices with emotion and speed control
+- **Web Interface** - Gradio-based UI accessible in your browser
 - **100% Local** - Runs entirely on your Mac, no internet required
 - **Optimized for M-Series** - Uses Apple's MLX framework for fast GPU inference
 
@@ -79,44 +80,37 @@ source .venv/bin/activate
 python main.py
 ```
 
+Open **http://127.0.0.1:7860** in your browser.
+
 ---
 
 ## Usage
 
-```
-========================================
- Qwen3-TTS Manager
-========================================
+The web interface has three tabs, one for each mode:
 
-  Pro Models (1.7B - Best Quality)
-  ---------------------------------
-  1. Custom Voice
-  2. Voice Design
-  3. Voice Cloning
+- **Custom Voice** - Pick from preset speakers (Ryan, Vivian, Ethan, ...), set emotion and speed
+- **Voice Design** - Describe a voice in plain text (e.g. "calm British narrator")
+- **Voice Cloning** - Upload or record a reference audio clip to clone a voice
 
-  Lite Models (0.6B - Faster)
-  ---------------------------
-  4. Custom Voice
-  5. Voice Design
-  6. Voice Cloning
+Use the **Model size** toggle at the top to switch between Pro (1.7B, higher quality) and Lite (0.6B, faster).
 
-  q. Exit
+### Voice Enrollment
 
-Select: 
-```
+For voice cloning, you can save voices for reuse:
 
-- **Custom Voice**: Pick from preset speakers, set emotion and speed
-- **Voice Design**: Describe a voice (e.g., "calm British narrator")
-- **Voice Cloning**: Provide a reference audio clip to clone
+1. Go to the **Voice Cloning** tab
+2. Upload reference audio, then expand **Save this voice for later**
+3. Give the voice a name, optionally add a transcript, and click **Save Voice**
+4. The voice will appear in the **Saved voices** dropdown for future use
 
 ---
 
 ## Tips
 
-- Drag `.txt` files directly into the terminal for long text
 - Voice cloning works best with clean 5-10 second audio clips
-- Speed options: Normal (1.0x), Fast (1.3x), Slow (0.8x)
-- Type `q` or `exit` anytime to go back
+- Providing a transcript when enrolling a voice improves cloning quality
+- Speed slider range: 0.5x (slow) to 2.0x (fast), default 1.0x
+- Generated audio is saved to the `outputs/` directory
 
 ---
 
@@ -133,6 +127,7 @@ Select:
 | Issue | Fix |
 |-------|-----|
 | `mlx_audio not found` | Run `source .venv/bin/activate` first |
+| `gradio not found` | Run `pip install -r requirements.txt` |
 | `Model not found` | Check model folder names match exactly |
 | Audio won't play | Check macOS sound output settings |
 
