@@ -54,12 +54,6 @@ MODE_MODELS = {
     "clone":  {"folder_template": "Qwen3-TTS-12Hz-{size}-Base-8bit",        "subfolder": "Clones"},
 }
 
-TAB_TO_MODE = {
-    "Custom Voice": "custom",
-    "Voice Design": "design",
-    "Voice Cloning": "clone",
-}
-
 LANGUAGES = {
     "German": "german",
     "English": "english",
@@ -222,7 +216,7 @@ voices = VoiceStore()
 
 
 def generate_tts(
-    active_tab, model_size, text, language,
+    mode, model_size, text, language,
     speaker, instruct_custom, speed_custom,
     instruct_design, speed_design,
     ref_audio, saved_voice, temperature,
@@ -231,7 +225,8 @@ def generate_tts(
     if not text or not text.strip():
         raise gr.Error("Please enter some text to speak.")
 
-    mode = TAB_TO_MODE.get(active_tab, "custom")
+    if mode not in MODE_MODELS:
+        raise gr.Error(f"Unknown mode: {mode}")
     folder = models.resolve_folder(mode, model_size)
     lang_code = LANGUAGES.get(language, "english")
     subfolder = MODE_MODELS[mode]["subfolder"]
@@ -276,7 +271,6 @@ def generate_tts(
             if ref_text:
                 kwargs["ref_text"] = ref_text
 
-        logger.info(f"Generating: mode={mode}, size={model_size}, lang={lang_code}")
         generate_audio(**kwargs)
 
         output_file = _find_output(temp_dir)
@@ -320,13 +314,6 @@ def _update_speakers(language):
     return gr.update(choices=speakers, value=speakers[0] if speakers else "Vivian")
 
 
-def _ensure_model(active_tab, model_size):
-    """Download the model for the current tab + size if not already present."""
-    mode = TAB_TO_MODE.get(active_tab, "custom")
-    folder = models.resolve_folder(mode, model_size)
-    models.load(folder)
-
-
 def _enroll_and_refresh(name, audio_path, transcript):
     safe_name = voices.save(name, audio_path, transcript)
     return f"Voice '{safe_name}' saved.", gr.update(choices=voices.list(), value=safe_name)
@@ -350,7 +337,7 @@ def create_app():
         footer { display: none !important; }
         """,
     ) as app:
-        active_tab = gr.State("Custom Voice")
+        current_mode = gr.State("custom")
 
         gr.Markdown(
             "# Qwen3-TTS\nText-to-speech on Apple Silicon, powered by MLX",
@@ -379,8 +366,8 @@ def create_app():
             info="Determines pronunciation and available speakers.",
         )
 
-        with gr.Tabs() as tabs:
-            with gr.Tab("Custom Voice", id="custom"):
+        with gr.Tabs():
+            with gr.Tab("Custom Voice", id="custom") as tab_custom:
                 gr.Markdown(
                     "Choose a preset speaker and control their emotion "
                     "and speed. Best for consistent, repeatable results."
@@ -408,7 +395,7 @@ def create_app():
                     info="0.5x = half speed, 2.0x = double speed.",
                 )
 
-            with gr.Tab("Voice Design", id="design"):
+            with gr.Tab("Voice Design", id="design") as tab_design:
                 gr.Markdown(
                     "Describe a voice in plain language and the model "
                     "will create it. No reference audio needed."
@@ -426,7 +413,7 @@ def create_app():
                     info="0.5x = half speed, 2.0x = double speed.",
                 )
 
-            with gr.Tab("Voice Cloning", id="clone"):
+            with gr.Tab("Voice Cloning", id="clone") as tab_clone:
                 gr.Markdown(
                     "Clone a voice from a short audio sample. "
                     "5-10 seconds of clean speech works best."
@@ -468,15 +455,9 @@ def create_app():
         run_btn = gr.Button("Generate Speech", variant="primary", size="lg")
         audio_output = gr.Audio(label="Generated speech", interactive=False)
 
-        tabs.select(
-            fn=on_tab_select, outputs=[active_tab],
-        ).then(
-            fn=_ensure_model, inputs=[active_tab, model_size],
-        )
-
-        model_size.change(
-            fn=_ensure_model, inputs=[active_tab, model_size],
-        )
+        tab_custom.select(fn=lambda: "custom", inputs=[], outputs=[current_mode])
+        tab_design.select(fn=lambda: "design", inputs=[], outputs=[current_mode])
+        tab_clone.select(fn=lambda: "clone", inputs=[], outputs=[current_mode])
 
         language.change(
             fn=_update_speakers,
@@ -493,7 +474,7 @@ def create_app():
         run_btn.click(
             fn=generate_tts,
             inputs=[
-                active_tab, model_size, text_input, language,
+                current_mode, model_size, text_input, language,
                 speaker, instruct_custom, speed_custom,
                 instruct_design, speed_design,
                 ref_audio, saved_voices_dropdown, temperature,
@@ -508,10 +489,6 @@ def create_app():
         )
 
     return app
-
-
-def on_tab_select(evt: gr.SelectData):
-    return evt.value
 
 
 if __name__ == "__main__":
