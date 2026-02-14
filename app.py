@@ -17,7 +17,10 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=FutureWarning)
 
-logging.basicConfig(level=logging.INFO)
+# Suppress noisy but harmless warnings from transformers (model type mismatch, tokenizer regex)
+logging.getLogger("transformers").setLevel(logging.ERROR)
+
+logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
 try:
@@ -217,9 +220,10 @@ voices = VoiceStore()
 
 def generate_tts(
     mode, model_size, text, language,
-    speaker, instruct_custom, speed_custom,
-    instruct_design, speed_design,
-    ref_audio, saved_voice, temperature,
+    speaker, instruct_custom,
+    instruct_design,
+    ref_audio, saved_voice,
+    temperature, top_p, repetition_penalty,
 ):
     """Route generation to the correct mode based on the active tab."""
     if not text or not text.strip():
@@ -242,18 +246,18 @@ def generate_tts(
             "output_path": temp_dir,
             "join_audio": True,
             "temperature": temperature,
-            "verbose": True,
+            "top_p": top_p,
+            "repetition_penalty": repetition_penalty,
+            "verbose": False,
         }
 
         if mode == "custom":
             kwargs["voice"] = speaker or "Vivian"
             kwargs["instruct"] = instruct_custom or "Normal tone"
-            kwargs["speed"] = speed_custom
         elif mode == "design":
             if not instruct_design or not instruct_design.strip():
                 raise gr.Error("Please provide a voice description.")
             kwargs["instruct"] = instruct_design
-            kwargs["speed"] = speed_design
         elif mode == "clone":
             audio_path = None
             ref_text = None
@@ -352,7 +356,7 @@ def create_app():
         )
 
         text_input = gr.Textbox(
-            value="Hello! This is a test of the Qwen3 text-to-speech system.",
+            value="Hello! This is a test of the text-to-speech system running on Apple Silicon.",
             label="Text to speak",
             placeholder="Type or paste the text you want to convert to speech...",
             max_lines=10,
@@ -382,17 +386,12 @@ def create_app():
                     value="Normal tone",
                     label="Emotion and style",
                     placeholder="e.g. 'Excited and happy, speaking very fast'",
-                    info="Describe how the speaker should sound.",
+                    info="Describe tone, emotion, and pace.",
                 )
                 gr.Examples(
                     examples=[[e] for e in EMOTION_PRESETS],
                     inputs=[instruct_custom],
                     label="Quick presets",
-                )
-                speed_custom = gr.Slider(
-                    minimum=0.5, maximum=2.0, step=0.1, value=1.0,
-                    label="Speed (1.0x = normal)",
-                    info="0.5x = half speed, 2.0x = double speed.",
                 )
 
             with gr.Tab("Voice Design", id="design") as tab_design:
@@ -401,16 +400,11 @@ def create_app():
                     "will create it. No reference audio needed."
                 )
                 instruct_design = gr.Textbox(
-                    value="",
+                    value="A warm, deep male voice, speaking calmly",
                     label="Voice description",
-                    placeholder="e.g. 'A warm, deep male voice with a British accent, speaking calmly'",
+                    placeholder="e.g. 'A bright, cheerful young female voice, speaking quickly'",
                     info="Be specific: gender, age, accent, tone, pace.",
                     lines=3,
-                )
-                speed_design = gr.Slider(
-                    minimum=0.5, maximum=2.0, step=0.1, value=1.0,
-                    label="Speed (1.0x = normal)",
-                    info="0.5x = half speed, 2.0x = double speed.",
                 )
 
             with gr.Tab("Voice Cloning", id="clone") as tab_clone:
@@ -451,6 +445,16 @@ def create_app():
                 label="Temperature",
                 info="Lower = more consistent, higher = more varied.",
             )
+            top_p = gr.Slider(
+                minimum=0.0, maximum=1.0, step=0.05, value=1.0,
+                label="Top-p (nucleus sampling)",
+                info="1.0 = off. Lower values cut unlikely tokens.",
+            )
+            repetition_penalty = gr.Slider(
+                minimum=1.0, maximum=2.0, step=0.05, value=1.05,
+                label="Repetition penalty",
+                info="Higher values reduce repeated sounds in longer texts.",
+            )
 
         run_btn = gr.Button("Generate Speech", variant="primary", size="lg")
         audio_output = gr.Audio(label="Generated speech", interactive=False)
@@ -475,9 +479,10 @@ def create_app():
             fn=generate_tts,
             inputs=[
                 current_mode, model_size, text_input, language,
-                speaker, instruct_custom, speed_custom,
-                instruct_design, speed_design,
-                ref_audio, saved_voices_dropdown, temperature,
+                speaker, instruct_custom,
+                instruct_design,
+                ref_audio, saved_voices_dropdown,
+                temperature, top_p, repetition_penalty,
             ],
             outputs=[audio_output],
         )
